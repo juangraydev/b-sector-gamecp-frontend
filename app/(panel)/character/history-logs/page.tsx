@@ -1,9 +1,11 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ItemDetails, ItemIcon } from "@/components/character-items";
+import { ItemIcon, SmartItemTooltip } from "@/components/character-items";
 import { isCharacterList } from "@/lib/characters";
 import type { CharacterSummary } from "@/lib/characters";
 import { historyFileTime, historySections, historyUpgradeCodes, historyUpgradeSlots, parseHistory, parseHistoryItem } from "@/lib/history";
@@ -22,6 +24,7 @@ function isHistoryItems(value: unknown): value is Record<string, HistoryItemMeta
     /^[a-z0-9]{3,32}$/.test(code) && isRecord(item)
     && (item.item_name === null || typeof item.item_name === "string")
     && typeof item.item_type === "string"
+    && (item.table_code === undefined || (typeof item.table_code === "number" && Number.isSafeInteger(item.table_code)))
     && (item.item_id === undefined || (typeof item.item_id === "number" && Number.isSafeInteger(item.item_id)))
     && (item.required_level === undefined || item.required_level === null || (typeof item.required_level === "number" && Number.isFinite(item.required_level)))
     && (item.attributes === undefined || (isRecord(item.attributes) && Object.values(item.attributes).every((attribute) => attribute === null || typeof attribute === "string")))
@@ -46,8 +49,10 @@ function displayDay(day: string) {
   return new Date(year, month - 1, date).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 }
 
-function HistoryItemRow({ value, metadata, upgradeCodes, selected, onSelect }: { value: string; metadata: Record<string, HistoryItemMetadata> | null; upgradeCodes: Record<number, string>; selected: boolean; onSelect: () => void }) {
+function HistoryItemRow({ value, metadata, upgradeCodes }: { value: string; metadata: Record<string, HistoryItemMetadata> | null; upgradeCodes: Record<number, string> }) {
   const item = parseHistoryItem(value);
+  const [hovered, setHovered] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   if (!item) return <li><code>{value}</code></li>;
   const details = metadata?.[item.code];
   const gear = details && ["Upper", "Lower", "Gauntlet", "Shoes", "Helmet", "Shield", "Weapon", "Cloak"].includes(details.item_type);
@@ -57,8 +62,31 @@ function HistoryItemRow({ value, metadata, upgradeCodes, selected, onSelect }: {
     return code ? metadata?.[code]?.item_name?.trim() || code : `Upgrade code ${upgrade.toString(16).toUpperCase()}`;
   };
   const displayName = details?.item_name?.trim() || item.code;
+  const tooltipItem = {
+    slot: item.code,
+    item_id: details?.item_id ?? 0,
+    table_code: details?.table_code ?? -1,
+    quantity: item.data,
+    upgrade_data: item.upgrade !== null ? Number.parseInt(item.upgrade, 16) : null,
+    item_name: details?.item_name ?? null,
+    item_code: item.code,
+    item_type: details?.item_type ?? null,
+    required_level: details?.required_level ?? null,
+    icon_position: details?.icon_position ?? null,
+    icon_path: details?.icon_path ?? null,
+    attributes: details?.attributes ?? {},
+  };
+  function showItem() {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    setHovered(true);
+  }
+  function hideItem() {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => setHovered(false), 120);
+  }
   return <li className="history-item">
-    <button className="history-item-button" type="button" aria-pressed={selected} aria-label={`View details for ${displayName}`} onClick={onSelect}>
+    <div className="history-item-tooltip-anchor" onMouseEnter={showItem} onMouseLeave={hideItem}>
+    <button className="history-item-button" type="button" aria-label={`View details for ${displayName}`} onFocus={showItem} onBlur={hideItem}>
     <span className="history-item-icon"><ItemIcon item={{ icon_path: details?.icon_path ?? null, icon_position: details?.icon_position ?? null }} /></span>
     <div className="history-item-copy"><strong>{displayName}</strong>
       <small>{item.code}{item.data !== null && item.data !== "0" ? ` · Quantity / data: ${item.data}` : ""}</small>
@@ -73,23 +101,14 @@ function HistoryItemRow({ value, metadata, upgradeCodes, selected, onSelect }: {
       {!details && item.upgrade !== null && <small>Recorded item data: @{item.upgrade}</small>}
     </div>
     </button>
-    {selected && <div className="history-item-details"><ItemDetails item={{
-      item_id: details?.item_id ?? null, table_code: null, item_code: item.code,
-      item_name: details?.item_name ?? null, item_type: details?.item_type ?? null,
-      icon_path: details?.icon_path ?? null, icon_position: details?.icon_position ?? null,
-      quantity: item.data, upgrade_data: null, required_level: details?.required_level ?? null,
-      attributes: details?.attributes ?? {},
-    }}>
-      {item.upgrade !== null && <dl><div><dt>Recorded item data</dt><dd>@{item.upgrade}</dd></div></dl>}
-      {details && <p className="history-catalog-note">Item details reflect the current item database.</p>}
-    </ItemDetails></div>}
+    {hovered && <SmartItemTooltip item={tooltipItem} />}
+    </div>
   </li>;
 }
 
 function HistoryDetails({ content, file, items: itemsMetadata, itemError }: { content: string; file: string; items: Record<string, HistoryItemMetadata> | null; itemError: string }) {
   const parsed = useMemo(() => parseHistory(content), [content]);
   const [section, setSection] = useState("INVEN");
-  const [selectedItem, setSelectedItem] = useState<string | null>(null);
   if (!parsed) return <section className="account-change-card history-details"><h2>History file</h2><p>This log could not be displayed as a snapshot. Its original contents are shown below.</p><pre className="history-log-content">{content}</pre></section>;
   const { before, after, events } = parsed;
   const upgradeCodes = historyUpgradeCodes(events);
@@ -109,16 +128,15 @@ function HistoryDetails({ content, file, items: itemsMetadata, itemError }: { co
       <div><span>AFTER</span><p>{after ? `Level ${after.fields.LV ?? "—"} · XP ${after.fields.XP ?? "—"}` : "Not recorded"}</p></div>
     </div></div>
     <div className="history-tabs" aria-label="History sections">
-      {sections.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key || (section !== "events" && !sections.some(([item]) => item === section) && current?.[0] === key)} onClick={() => { setSection(key); setSelectedItem(null); }}>{label} <span>{before.sections[key]?.length ?? 0} / {after?.sections[key]?.length ?? "—"}</span></button>)}
-      <button type="button" aria-pressed={section === "events"} onClick={() => { setSection("events"); setSelectedItem(null); }}>Activity <span>{events.length}</span></button>
+      {sections.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key || (section !== "events" && !sections.some(([item]) => item === section) && current?.[0] === key)} onClick={() => setSection(key)}>{label} <span>{before.sections[key]?.length ?? 0} / {after?.sections[key]?.length ?? "—"}</span></button>)}
+      <button type="button" aria-pressed={section === "events"} onClick={() => setSection("events")}>Activity <span>{events.length}</span></button>
     </div>
     {itemError && <p className="history-codes-note" role="status">{itemError} Recorded item codes are still shown.</p>}
     {section === "events" ? <div className="history-snapshot"><h3>Recorded activity</h3>{events.length ? <ul>{events.map((event, index) => <li key={index}><pre>{event}</pre></li>)}</ul> : <p>No activity recorded in this log.</p>}</div> : current && <div className="history-comparison history-snapshot-grid">
       {([["Before", before.sections[current[0]]], ["After", after?.sections[current[0]]]] as const).map(([label, items]) => <div className="history-snapshot" key={label}>
         <h3>{current[1]} · {label}</h3>
         {items === undefined ? <p>Not recorded.</p> : items.length === 0 ? <p>No entries.</p> : <ul>{items.map((item, index) =>
-          <HistoryItemRow key={index} value={item} metadata={itemsMetadata} upgradeCodes={upgradeCodes}
-            selected={selectedItem === `${label}-${index}`} onSelect={() => setSelectedItem(selectedItem === `${label}-${index}` ? null : `${label}-${index}`)} />
+          <HistoryItemRow key={index} value={item} metadata={itemsMetadata} upgradeCodes={upgradeCodes} />
         )}</ul>}
       </div>)}
     </div>}
@@ -147,7 +165,7 @@ export default function HistoryLogsPage() {
     const controller = new AbortController();
     async function loadCharacters() {
       try {
-        const response = await fetch("/api/characters", { cache: "no-store", signal: controller.signal });
+        const response = await auditedFetch("/api/characters", { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) { router.replace("/"); return; }
         const result: unknown = await response.json();
@@ -188,7 +206,7 @@ export default function HistoryLogsPage() {
     const params = new URLSearchParams({ name: name.trim(), day });
     if (file) params.set("file", file);
     try {
-      const response = await fetch(`/api/history?${params}`, { cache: "no-store", signal: controller.signal });
+      const response = await auditedFetch(`/api/history?${params}`, { cache: "no-store", signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 401) { router.replace("/"); return; }
       const result: unknown = await response.json();

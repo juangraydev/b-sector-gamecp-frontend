@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, auditHeaders } from "@/lib/api";
 
 export async function GET(request: Request) {
   const token = (await cookies()).get("bsector_session")?.value;
@@ -11,5 +11,5 @@ export async function GET(request: Request) {
   }
   const query = serials.length ? `?serial=${serials[0]}` : "";
   const result = await apiFetch(`/character/my-characters${query}`, { headers: { Authorization: `Bearer ${token}` } });
-  return NextResponse.json(result.data, { status: result.status, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(result.data, { status: result.status, headers: { "Cache-Control": "no-store", ...auditHeaders(result) } });
 }

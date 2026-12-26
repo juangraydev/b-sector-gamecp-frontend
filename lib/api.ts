@@ -12,15 +12,19 @@ export function sameOrigin(request: Request) {
   }
 }
 
-export async function apiFetch(path: string, options: RequestInit = {}): Promise<{ status: number; data: unknown }> {
+export async function apiFetch(path: string, options: RequestInit = {}): Promise<{ status: number; data: unknown; auditWarning?: boolean }> {
   try {
     const response = await fetch(`${apiUrl}${path}`, { ...options, cache: "no-store", signal: AbortSignal.timeout(35000) });
     const data: unknown = await response.json();
-    return { status: response.status, data };
+    return { status: response.status, data, auditWarning: response.headers.has("X-GameCP-Audit-Warning") };
   } catch (error) {
     console.error("GameCP API request failed:", error instanceof Error ? error.message : "Unknown error");
     return { status: 503, data: { detail: "The GameCP API is unavailable." } };
   }
+}
+
+export function auditHeaders(result: { auditWarning?: boolean }): Record<string, string> {
+  return result.auditWarning ? { "X-GameCP-Audit-Warning": "Audit logging unavailable" } : {};
 }
 
 export function originError() {

@@ -7,7 +7,7 @@ export const historySections = [
 type Snapshot = { fields: Record<string, string>; sections: Record<string, string[]> };
 export type ParsedHistory = { before: Snapshot; after: Snapshot | null; events: string[] };
 export type HistoryItemMetadata = {
-  item_name: string | null; item_type: string; icon_position: number | null; icon_path: string;
+  item_name: string | null; item_type: string; table_code?: number; icon_position: number | null; icon_path: string;
   item_id?: number; required_level?: number | null; attributes?: Record<string, string | null>;
 };
 export type HistoryItem = { code: string; data: string | null; upgrade: string | null };

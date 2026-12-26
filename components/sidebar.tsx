@@ -5,10 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { navigation } from "@/lib/navigation";
 import MenuIcon from "@/components/menu-icon";
+import { useAccess } from "@/components/access-shell";
+import { auditedFetch } from "@/lib/audit";
 
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { access } = useAccess();
   const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState<{ pathname: string; group: string | null } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -20,10 +23,13 @@ export default function Sidebar() {
     setError("");
     setLoggingOut(true);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const response = await auditedFetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) {
         setError("Unable to sign out. Please try again.");
         return;
+      }
+      if (response.headers.has("X-GameCP-Audit-Warning")) {
+        window.alert("Admin activity logging is unavailable. Your sign-out may not have been recorded.");
       }
       router.replace("/");
       router.refresh();
@@ -54,12 +60,12 @@ export default function Sidebar() {
       <div id="sidebar-navigation" className={`sidebar-body ${menuOpen ? "sidebar-body-open" : ""}`}>
         <nav className="sidebar-nav" aria-label="GameCP navigation">
           <span className="sidebar-caption">MAIN MENU</span>
-          <Link className={`sidebar-dashboard ${pathname === "/dashboard" ? "sidebar-link-active" : ""}`}
+          {access.pages.includes("/dashboard") && <Link className={`sidebar-dashboard ${pathname === "/dashboard" ? "sidebar-link-active" : ""}`}
             href="/dashboard" aria-current={pathname === "/dashboard" ? "page" : undefined}
             onClick={() => setMenuOpen(false)}>
             <MenuIcon name="dashboard" /> Dashboard
-          </Link>
-          {navigation.map((group) => (
+          </Link>}
+          {navigation.filter((group) => group.items.some((item) => access.pages.includes(item.href))).map((group) => (
             <div className="sidebar-group" key={group.label}>
               <button
                 className="sidebar-group-title"
@@ -71,7 +77,7 @@ export default function Sidebar() {
                 <span className="sidebar-group-label"><MenuIcon name={group.icon} />{group.label}</span><span className="sidebar-chevron" aria-hidden="true" />
               </button>
               <div id={`sidebar-${group.label.toLowerCase()}`} hidden={openGroup !== group.label}>
-                {group.items.map((item) => (
+                {group.items.filter((item) => access.pages.includes(item.href)).map((item) => (
                   <Link
                     className={`sidebar-link ${pathname === item.href ? "sidebar-link-active" : ""}`}
                     href={item.href}

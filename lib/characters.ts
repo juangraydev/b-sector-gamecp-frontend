@@ -1,7 +1,14 @@
 import { isRecord } from "@/lib/types";
 
+export function raceName(race: number) {
+  if (race === 1 || race === 2) return "Bellato";
+  if (race === 3 || race === 4) return "Cora";
+  if (race === 5) return "Accretia";
+  return `Race ${race}`;
+}
+
 export type CharacterSummary = {
-  serial: number; name: string; level: number; race: number; class_code: string;
+  serial: number; name: string; level: number; race: number; class_code: string; class_name: string | null;
   guild_name: string | null; total_play_minutes: number | null;
 };
 
@@ -30,6 +37,7 @@ function isSummary(value: unknown): value is CharacterSummary {
   return isRecord(value) && Number.isSafeInteger(value.serial) && typeof value.serial === "number" && value.serial > 0
     && typeof value.name === "string" && typeof value.level === "number" && Number.isFinite(value.level)
     && typeof value.race === "number" && Number.isFinite(value.race) && typeof value.class_code === "string"
+    && (value.class_name === null || typeof value.class_name === "string")
     && stringOrNull(value.guild_name) && numberOrNull(value.total_play_minutes);
 }
 

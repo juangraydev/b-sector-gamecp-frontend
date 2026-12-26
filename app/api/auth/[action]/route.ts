@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { apiFetch, originError, sameOrigin } from "@/lib/api";
+import { apiFetch, auditHeaders, originError, sameOrigin } from "@/lib/api";
 import { isChallengeResponse, isLoginResponse } from "@/lib/types";
 
 const cookieOptions = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
@@ -22,13 +22,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   }
   if (action === "logout") {
     const token = (await cookies()).get("bsector_session")?.value;
+    let warning = {};
     if (token) {
       const result = await apiFetch("/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      warning = auditHeaders(result);
       if (result.status !== 200 && result.status !== 401) {
-        return NextResponse.json(result.data, { status: result.status });
+        return NextResponse.json(result.data, { status: result.status, headers: warning });
       }
     }
-    const response = NextResponse.json({ message: "Signed out." });
+    const response = NextResponse.json({ message: "Signed out." }, { headers: warning });
     response.cookies.set("bsector_session", "", { ...cookieOptions, maxAge: 0 });
     response.cookies.set("bsector_challenge", "", { ...cookieOptions, maxAge: 0 });
     return response;

@@ -24,6 +24,11 @@ export type ServerStatus = {
   accept: { first: number; second: number } | null;
   main_fps: { average: number; max: number } | null;
   send_fps: { average: number; max: number } | null;
+  registered_accounts?: number;
+  active_characters?: number;
+  deleted_characters?: number;
+  active_races?: { bellato: number; cora: number; accretia: number };
+  deleted_races?: { bellato: number; cora: number; accretia: number };
 };
 
 export type WealthEntry = { rank: number; serial: number; name: string; gold: number; dalant: number };

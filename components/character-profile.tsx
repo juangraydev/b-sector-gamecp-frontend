@@ -2,10 +2,7 @@
 
 import { EquipmentView, StorageView } from "@/components/character-items";
 import type { CharacterProfile } from "@/lib/characters";
-
-function raceName(race: number) {
-  return ({ 0: "Bellato", 1: "Bellato", 2: "Cora", 3: "Cora", 4: "Accretia" } as Record<number, string>)[race] || `Race ${race}`;
-}
+import { raceName } from "@/lib/characters";
 
 function formatNumber(value: number | null) {
   return value === null ? "—" : value.toLocaleString();
@@ -23,13 +20,13 @@ export default function CharacterProfileView({ profile }: { profile: CharacterPr
       <div className="character-profile-heading">
         <div className="character-profile-identity">
           <div className="character-avatar" aria-hidden="true">◇</div>
-          <div><h2>{character.name}</h2><div className="character-profile-badges"><span>{raceName(character.race)}</span><span>Class {character.class_code}</span><span>{character.guild_name?.trim() || "No guild"}</span></div></div>
+          <div><h2>{character.name}</h2><div className="character-profile-badges"><span>{raceName(character.race)}</span><span>Class {character.class_name || character.class_code}</span><span>{character.guild_name?.trim() || "No guild"}</span></div></div>
         </div>
         <div className="character-level"><small>LEVEL</small><strong>{character.level}</strong></div>
       </div>
       <EquipmentView items={profile.equipment}>
         <div className="character-stats-group"><h3>Character</h3><dl>
-          <div><dt>Class</dt><dd>{character.class_code}</dd></div><div><dt>Play time</dt><dd>{playTime(character.total_play_minutes)}</dd></div>
+          <div><dt>Class</dt><dd>{character.class_name || character.class_code}</dd></div><div><dt>Play time</dt><dd>{playTime(character.total_play_minutes)}</dd></div>
         </dl></div>
         <div className="character-stats-group"><h3>Currency</h3><dl>
           <div><dt>Dalant</dt><dd>{formatNumber(stats.dalant)}</dd></div><div><dt>Gold</dt><dd>{formatNumber(stats.gold)}</dd></div>

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 export const metadata = {
   title: "B-Sector GameCP",
   description: "B-Sector game account control panel",
+  icons: { icon: "/images/gamecp/tab-icon.png" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

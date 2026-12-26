@@ -1,5 +1,7 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import CharacterProfileView from "@/components/character-profile";
@@ -18,14 +20,19 @@ export default function MyCharacterPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/characters", { cache: "no-store", signal: controller.signal });
+        const response = await auditedFetch("/api/characters", { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) { router.replace("/"); return; }
         const result: unknown = await response.json();
         if (controller.signal.aborted) return;
         if (!response.ok) setError(getDetail(result) || "Unable to load your characters.");
         else if (!isCharacterList(result)) setError("The service returned invalid character data.");
-        else { setCharacters(result.characters); setSelected(result.characters[0]?.serial ?? null); }
+        else {
+          setCharacters(result.characters);
+          const requestedSerial = Number(new URLSearchParams(window.location.search).get("serial"));
+          const requested = result.characters.find((character) => character.serial === requestedSerial);
+          setSelected(requested?.serial ?? result.characters[0]?.serial ?? null);
+        }
       } catch {
         if (!controller.signal.aborted) setError("Unable to reach the service. Please try again.");
       }
@@ -39,7 +46,7 @@ export default function MyCharacterPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(`/api/characters?serial=${selected}`, { cache: "no-store", signal: controller.signal });
+        const response = await auditedFetch(`/api/characters?serial=${selected}`, { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) { router.replace("/"); return; }
         const result: unknown = await response.json();

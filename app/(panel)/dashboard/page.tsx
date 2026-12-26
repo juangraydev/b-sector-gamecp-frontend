@@ -1,9 +1,12 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getDetail, isDashboardData, type DashboardData } from "@/lib/types";
+import { raceName } from "@/lib/characters";
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "—";
@@ -26,7 +29,7 @@ export default function Dashboard() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/dashboard", { signal: controller.signal });
+        const response = await auditedFetch("/api/dashboard", { signal: controller.signal });
         if (response.status === 401) {
           router.replace("/");
           return;
@@ -50,6 +53,12 @@ export default function Dashboard() {
   const premiumStatus = validPremiumEnd ? (premiumActive ? formatDate(billing?.premium_end) : "Expired") : "No data";
   const cash = billing?.cash;
   const cashPoints = cash != null && Number.isFinite(Number(cash)) ? Number(cash).toLocaleString() : "—";
+  const metrics = data ? [
+    { label: "PLAYERS ONLINE", icon: "⌁", value: data.overview.players_online },
+    { label: "REGISTERED ACCOUNTS", icon: "◇", value: data.overview.registered_accounts },
+    { label: "ACTIVE CHARACTERS", icon: "✦", value: data.overview.active_characters },
+    { label: "MY CHARACTERS", icon: "▣", value: data.characters.length },
+  ] : [];
 
   return (
     <main className="dashboard-page">
@@ -59,10 +68,10 @@ export default function Dashboard() {
         {data && <>
           <section className="profile-card" aria-label="Account summary">
             <div className="profile-identity">
-              <div className="profile-avatar" aria-hidden="true">{data.account.username.charAt(0).toUpperCase()}</div>
+              <div className="profile-avatar" aria-hidden="true">{data.account.username.replace(/\0+$/, "").charAt(0).toUpperCase()}</div>
               <div className="profile-copy">
                 <span className="eyebrow">WELCOME BACK, COMMANDER</span>
-                <h2>{data.account.username}</h2>
+                <h2>{data.account.username.replace(/\0+$/, "")}</h2>
                 <p><span aria-hidden="true">◷</span> Last login: {formatDate(data.account.lastlogintime)}</p>
               </div>
             </div>
@@ -74,15 +83,10 @@ export default function Dashboard() {
           </section>
 
           <section className="overview-metrics" aria-label="Server overview">
-            {[
-              { label: "PLAYERS ONLINE", icon: "⌁" },
-              { label: "REGISTERED ACCOUNTS", icon: "◇" },
-              { label: "ACTIVE CHARACTERS", icon: "✦" },
-              { label: "MY CHARACTERS", icon: "▣" },
-            ].map((metric) => (
+            {metrics.map((metric) => (
               <div className="overview-metric" key={metric.label}>
                 <span className="metric-icon" aria-hidden="true">{metric.icon}</span>
-                <div><strong>—</strong><span>{metric.label}</span></div>
+                <div><strong>{metric.value.toLocaleString()}</strong><span>{metric.label}</span></div>
               </div>
             ))}
           </section>
@@ -91,13 +95,31 @@ export default function Dashboard() {
             <section className="overview-panel">
               <div className="overview-panel-heading"><div><span className="eyebrow">YOUR ROSTER</span><h2>My characters</h2><p>Your characters, all in one place.</p></div><span className="overview-panel-symbol" aria-hidden="true">✦</span></div>
               <div className="overview-panel-body roster-body">
-                <div className="roster-empty"><div className="roster-empty-icon" aria-hidden="true">◇</div><h3>No character data available</h3><p>Character information is not available yet.</p></div>
+                {data.characters.length === 0 ? (
+                  <div className="roster-empty"><div className="roster-empty-icon" aria-hidden="true">◇</div><h3>No characters found</h3><p>There are no active characters on this account.</p></div>
+                ) : (
+                  <div className="dashboard-roster">
+                    {data.characters.map((character) => (
+                      <Link
+                        className="dashboard-character-row"
+                        href={`/character/my-character?serial=${character.serial}`}
+                        key={character.serial}
+                      >
+                        <span className="dashboard-character-name">{character.name}</span>
+                        <span className="dashboard-character-details">
+                          {raceName(character.race)} · Level {character.level} · {character.class_name || character.class_code}
+                        </span>
+                        <span className="dashboard-character-arrow" aria-hidden="true">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
                 <Link className="overview-link" href="/character/my-character">View my characters <span aria-hidden="true">→</span></Link>
               </div>
             </section>
             <section className="overview-panel">
               <div className="overview-panel-heading"><div><span className="eyebrow">YOUR DETAILS</span><h2>Account information</h2></div></div>
-              <dl className="account-details"><div><dt>Username</dt><dd>{data.account.username}</dd></div><div><dt>Email</dt><dd>{maskedEmail(data.account.email)}</dd></div><div><dt>Account created</dt><dd>{formatDate(data.account.createtime)}</dd></div><div><dt>Last login</dt><dd>{formatDate(data.account.lastlogintime)}</dd></div></dl>
+              <dl className="account-details"><div><dt>Username</dt><dd>{data.account.username.replace(/\0+$/, "")}</dd></div><div><dt>Email</dt><dd>{maskedEmail(data.account.email)}</dd></div><div><dt>Account created</dt><dd>{formatDate(data.account.createtime)}</dd></div><div><dt>Last login</dt><dd>{formatDate(data.account.lastlogintime)}</dd></div></dl>
             </section>
           </div>
         </>}

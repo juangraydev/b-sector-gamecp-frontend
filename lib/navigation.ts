@@ -30,4 +30,23 @@ export const navigation = [
       { label: "Server Wealth", href: "/server/server-wealth", icon: "coin" },
     ],
   },
+  {
+    label: "Admin",
+    icon: "shield",
+    items: [
+      { label: "Admin Management", href: "/admin/management", icon: "shield" },
+      { label: "GM Accounts", href: "/admin/gm-accounts", icon: "user" },
+      { label: "Give Item", href: "/admin/give-item", icon: "coin" },
+      { label: "Give Mass Item", href: "/admin/give-mass-item", icon: "coin" },
+      { label: "Edit Inventory", href: "/admin/edit-inventory", icon: "fix" },
+      { label: "Smart Transfer", href: "/admin/smart-transfer", icon: "activity" },
+      { label: "Give Cash Coin", href: "/admin/give/cash-coin", icon: "coin" },
+      { label: "Give Gold Point", href: "/admin/give/gold-point", icon: "coin" },
+      { label: "Give Premium Service", href: "/admin/give/premium-service", icon: "coin" },
+      { label: "Mass Cash Coin", href: "/admin/give/mass-cash-coin", icon: "coin" },
+      { label: "Mass Gold Point", href: "/admin/give/mass-gold-point", icon: "coin" },
+      { label: "Mass Premium Service", href: "/admin/give/mass-premium-service", icon: "coin" },
+      { label: "GameCP Logs", href: "/admin/gamecp-logs", icon: "history" },
+    ],
+  },
 ] as const;

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, auditHeaders } from "@/lib/api";
 
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -11,5 +11,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ detail: "Enter a valid character name." }, { status: 400, headers });
   }
   const result = await apiFetch(`/character/search?name=${encodeURIComponent(names[0].trim())}`, { headers: { Authorization: `Bearer ${token}` } });
-  return NextResponse.json(result.data, { status: result.status, headers });
+  return NextResponse.json(result.data, { status: result.status, headers: { ...headers, ...auditHeaders(result) } });
 }

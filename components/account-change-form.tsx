@@ -1,5 +1,7 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -54,7 +56,7 @@ export default function AccountChangeForm({ credential }: { credential: Credenti
       const body = isPin
         ? { current_pin: values.current, current_password: values.verification, new_pin: values.next }
         : { current_password: values.current, current_pin: values.verification, new_password: values.next };
-      const response = await fetch(`/api/account/change-${credential}`, {
+      const response = await auditedFetch(`/api/account/change-${credential}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

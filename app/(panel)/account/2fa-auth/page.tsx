@@ -1,5 +1,7 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getDetail, isRecord } from "@/lib/types";
@@ -13,7 +15,7 @@ export default function TwoFactorAccountPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/account/two-factor", { cache: "no-store", signal: controller.signal });
+        const response = await auditedFetch("/api/account/two-factor", { cache: "no-store", signal: controller.signal });
         const result: unknown = await response.json();
         if (!response.ok) {
           setNeedsLogin(response.status === 401);

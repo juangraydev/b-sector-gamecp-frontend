@@ -1,5 +1,7 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -12,7 +14,7 @@ export default function ServerDataPage<T>({
 }: {
   title: string;
   description: string;
-  resource: "banned-users" | "status" | "wealth";
+  resource: "banned-users" | "status" | "wealth" | "leaderboard";
   validate: (value: unknown) => value is T;
   children: (data: T) => ReactNode;
 }) {
@@ -24,7 +26,7 @@ export default function ServerDataPage<T>({
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(`/api/server/${resource}`, { cache: "no-store", signal: controller.signal });
+        const response = await auditedFetch(`/api/server/${resource}`, { cache: "no-store", signal: controller.signal });
         if (controller.signal.aborted) return;
         if (response.status === 401) { router.replace("/"); return; }
         const data: unknown = await response.json();

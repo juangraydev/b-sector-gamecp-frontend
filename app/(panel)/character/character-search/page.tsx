@@ -1,5 +1,7 @@
 "use client";
 
+import { auditedFetch } from "@/lib/audit";
+
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -33,7 +35,7 @@ export default function CharacterSearchPage() {
     setError("");
     setLoading(true);
     try {
-      const response = await fetch(`/api/characters/search?name=${encodeURIComponent(query)}`, { cache: "no-store", signal: controller.signal });
+      const response = await auditedFetch(`/api/characters/search?name=${encodeURIComponent(query)}`, { cache: "no-store", signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 401) { router.replace("/"); return; }
       const result: unknown = await response.json();

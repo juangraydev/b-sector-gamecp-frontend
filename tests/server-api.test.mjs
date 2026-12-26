@@ -16,8 +16,11 @@ const responses = {
 let desktopCalls = 0;
 let desktopFailure = false;
 let forwardedAuthorization;
+let accessCalls = 0;
+let accessRequest;
+let adminCalls = 0;
+let adminRequest;
 let backend;
-let desktop;
 let frontend;
 let app;
 let base;
@@ -32,25 +35,44 @@ async function close(server) {
 }
 
 before(async () => {
-  backend = createServer((request, response) => {
+  backend = createServer(async (request, response) => {
     response.setHeader("Content-Type", "application/json");
     const token = request.headers.authorization;
-    response.statusCode = token === "Bearer valid-session" ? 200 : token === "Bearer unavailable" ? 503 : 401;
-    response.end("{}");
-  });
-  desktop = createServer((request, response) => {
+    const path = new URL(request.url, "http://localhost").pathname;
+    if (path === "/access/me") {
+      response.statusCode = token === "Bearer valid-session" ? 200 : token === "Bearer unavailable" ? 503 : 401;
+      response.end(JSON.stringify({ username: "Owner", role: 2, pages: ["/admin/management"] }));
+      return;
+    }
+    if (path === "/access/management" || path === "/access/admins") {
+      accessCalls++;
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      accessRequest = { path, method: request.method, token, body: body ? JSON.parse(body) : undefined };
+      response.statusCode = token === "Bearer valid-session" ? 200 : 403;
+      response.end(JSON.stringify({ message: "ok" }));
+      return;
+    }
+    if (path.startsWith("/admin/")) {
+      adminCalls++;
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      adminRequest = { url: request.url, method: request.method, token, body: body ? JSON.parse(body) : undefined };
+      response.setHeader("X-GameCP-Audit-Warning", "Audit logging unavailable");
+      response.end(JSON.stringify({ message: "ok" }));
+      return;
+    }
     desktopCalls++;
-    forwardedAuthorization = request.headers.authorization;
-    response.setHeader("Content-Type", "application/json");
+    forwardedAuthorization = token;
     if (desktopFailure) {
       response.statusCode = 503;
       response.end(JSON.stringify({ error: "internal detail" }));
     } else {
-      response.end(JSON.stringify(responses[request.url]));
+      response.statusCode = token === "Bearer valid-session" ? 200 : 401;
+      response.end(JSON.stringify(responses[path] ?? {}));
     }
   });
   process.env.API_URL = await listen(backend);
-  process.env.DESKTOP_API_URL = await listen(desktop);
   app = next({ dev: false, hostname: "127.0.0.1", port: 0 });
   await app.prepare();
   frontend = createServer(app.getRequestHandler());
@@ -61,7 +83,6 @@ after(async () => {
   if (frontend) await close(frontend);
   if (app) await app.close();
   if (backend) await close(backend);
-  if (desktop) await close(desktop);
 });
 
 test("valid sessions can read only the three server endpoints", async () => {
@@ -70,7 +91,7 @@ test("valid sessions can read only the three server endpoints", async () => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.deepEqual(await response.json(), responses[`/server/${resource}`]);
-    assert.equal(forwardedAuthorization, undefined);
+    assert.equal(forwardedAuthorization, "Bearer valid-session");
   }
   const calls = desktopCalls;
   const unknown = await fetch(`${base}/api/server/other`, { headers: { Cookie: "bsector_session=valid-session" } });
@@ -87,7 +108,7 @@ test("missing, invalid, and unverifiable sessions cannot reach the desktop API",
   assert.equal(desktopCalls, calls);
 });
 
-test("desktop failures are reported without exposing internal details", async () => {
+test("merged API failures are reported without exposing internal details", async () => {
   desktopFailure = true;
   try {
     const response = await fetch(`${base}/api/server/status`, { headers: { Cookie: "bsector_session=valid-session" } });
@@ -98,16 +119,63 @@ test("desktop failures are reported without exposing internal details", async ()
   }
 });
 
-test("invalid desktop origins fail closed without contacting the desktop API", async () => {
-  const original = process.env.DESKTOP_API_URL;
+test("server-data access forwards the verified session to only allowlisted endpoints", async () => {
   const calls = desktopCalls;
-  process.env.DESKTOP_API_URL = "http://user:password@127.0.0.1:8002";
-  try {
-    const response = await fetch(`${base}/api/server/status`, { headers: { Cookie: "bsector_session=valid-session" } });
-    assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { detail: "Server data API configuration is invalid." });
-    assert.equal(desktopCalls, calls);
-  } finally {
-    process.env.DESKTOP_API_URL = original;
-  }
+  const response = await fetch(`${base}/api/server/other`, { headers: { Cookie: "bsector_session=valid-session" } });
+  assert.equal(response.status, 404);
+  assert.equal(desktopCalls, calls);
+  assert.equal(forwardedAuthorization, "Bearer valid-session");
+});
+
+test("access management proxy requires a session and same-origin writes", async () => {
+  const calls = accessCalls;
+  const noSession = await fetch(`${base}/api/access/management`);
+  assert.equal(noSession.status, 401);
+  const forbidden = await fetch(`${base}/api/access/admins`, {
+    method: "POST", headers: { Cookie: "bsector_session=valid-session", Origin: "https://other.example" },
+    body: JSON.stringify({ username: "Player1", pages: ["/dashboard"] }),
+  });
+
+  assert.equal(forbidden.status, 403);
+  assert.equal(accessCalls, calls);
+  const success = await fetch(`${base}/api/access/admins`, {
+    method: "POST", headers: { Cookie: "bsector_session=valid-session", Origin: base, "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "Player1", pages: ["/dashboard"] }),
+  });
+  assert.equal(success.status, 200);
+  assert.deepEqual(accessRequest, { path: "/access/admins", method: "POST", token: "Bearer valid-session", body: { username: "Player1", pages: ["/dashboard"] } });
+  const updated = await fetch(`${base}/api/access/admins`, {
+    method: "PUT", headers: { Cookie: "bsector_session=valid-session", Origin: base, "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "Player1", pages: ["/account/change-pin"] }),
+  });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(accessRequest, { path: "/access/admins", method: "PUT", token: "Bearer valid-session", body: { username: "Player1", pages: ["/account/change-pin"] } });
+  const unknown = await fetch(`${base}/api/access/anything`, { headers: { Cookie: "bsector_session=valid-session" } });
+  assert.equal(unknown.status, 404);
+  assert.equal(accessCalls, calls + 2);
+});
+
+test("admin proxy restricts routes and forwards audit warnings", async () => {
+  const calls = adminCalls;
+  assert.equal((await fetch(`${base}/api/admin/give-item`)).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/not-allowed`, {
+    headers: { Cookie: "bsector_session=valid-session" },
+  })).status, 404);
+  assert.equal((await fetch(`${base}/api/admin/give-item`, {
+    method: "POST", headers: { Cookie: "bsector_session=valid-session", Origin: "https://other.example" },
+    body: "{}",
+  })).status, 403);
+  assert.equal(adminCalls, calls);
+  const response = await fetch(`${base}/api/admin/give-item?serial=42`, {
+    method: "POST",
+    headers: { Cookie: "bsector_session=valid-session", Origin: base, "Content-Type": "application/json" },
+    body: JSON.stringify({ characterSerial: 42, items: [] }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-gamecp-audit-warning"), "Audit logging unavailable");
+  assert.deepEqual(adminRequest, {
+    url: "/admin/give-item?serial=42", method: "POST", token: "Bearer valid-session",
+    body: { characterSerial: 42, items: [] },
+  });
+  assert.equal(adminCalls, calls + 1);
 });

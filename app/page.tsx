@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { getDetail, isRecord } from "@/lib/types";
 
@@ -68,10 +69,12 @@ export default function Home() {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page auth-entry">
       <div className="ambient ambient-one" /><div className="ambient ambient-two" />
       <section className={`auth-card ${register ? "auth-card-wide" : ""}`}>
-        <div className="brand"><span className="brand-mark">B</span><span>B-SECTOR <small>GAMECP</small></span></div>
+        <div className="auth-entry-brand">
+          <Image src="/images/gamecp/logo.png" alt="B-Sector Rising Force Online Game Control Panel" width={240} height={69} priority />
+        </div>
         <div className="card-heading">
           <span className="eyebrow">PLAYER CONTROL PANEL</span>
           <h1>{register ? "Join the fight." : "Welcome back."}</h1>
@@ -93,6 +96,7 @@ export default function Home() {
         <div className="switch-mode">{register ? "Already have an account?" : "New to B-Sector?"} <button type="button" onClick={() => switchMode(!register)}>{register ? "Sign in" : "Create account"}</button></div>
       </section>
       <div className="auth-footer">B-SECTOR GAMECP <span>•</span> YOUR ACCOUNT. YOUR ADVENTURE.</div>
+      <div className="auth-copyright">© {new Date().getFullYear()} B-Sector Rising Force Online. All rights reserved.</div>
     </main>
   );
 }
